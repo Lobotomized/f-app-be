@@ -7,6 +7,14 @@ const userSchema = new mongoose.Schema({
     authorRooms: [{ type: mongoose.Types.ObjectId, ref: "Room", required: true }],
     responderRooms: [{ type: mongoose.Types.ObjectId, ref: "Room", required: true }],
     avatar: { type: mongoose.Types.ObjectId, ref: 'Photo', required: false }
+}, {
+    // Never send the password hash to a client
+    toJSON: {
+        transform: (doc, ret) => {
+            delete ret.password;
+            return ret;
+        }
+    }
 });
 const User = mongoose.model('User', userSchema);
 

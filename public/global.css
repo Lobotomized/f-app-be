@@ -67,6 +67,7 @@ button[class^="button"] {
     border: solid;
     border-width: var(--spacing-tiny);
     outline: none;
+    line-height:1;
 }
 
 .buttonPrimary {
@@ -134,8 +135,7 @@ button[class^="button"] {
     -moz-user-select: none;
     -ms-user-select: none;
     user-select: none;
-    background: var(--clr-primary-background);  
-
+    background: var(--clr-primary-background);
 }
 
 .neon-button::before {
@@ -216,7 +216,6 @@ button[class^="button"] {
     -ms-user-select: none;
     user-select: none;
     background: var(--clr-primary-background);  
-
 }
 
 .neon-button-success::before {
