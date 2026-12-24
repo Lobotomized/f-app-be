@@ -5,7 +5,7 @@ const photoSchema = new mongoose.Schema({
     author: {type:mongoose.Schema.Types.ObjectId, ref:"User", required:true},
     postedOn: {
         type:Date,
-        default:Date.now()
+        default:Date.now
     },
     imageUrl: {type:String, required:true}
 });

@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 const roomSchema = new mongoose.Schema({
     roomType: String,
-    fromPost: { required: false, type: { type: mongoose.Schema.Types.Story, ref: "User", required: true } },
+    // Id of the Story. Stored as a string in existing rooms.
+    fromPost: { type: String, required: false },
     author: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     postedOn: {
         type: Date,
