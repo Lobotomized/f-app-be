@@ -85,7 +85,7 @@ before(async () => {
         uploads.push({ url: req.url, type: req.headers['content-type'] });
         req.resume().on('end', () => res.setHeader('ETag', '"x"').end());
     }).listen(S3_PORT);
-    db = await mongoose.createConnection(dbUri, { useNewUrlParser: true, useUnifiedTopology: true });
+    db = await mongoose.createConnection(dbUri).asPromise();
     server = spawn(process.execPath, ['index.js'], {
         cwd: path.join(__dirname, '..'),
         env: {

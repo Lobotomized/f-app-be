@@ -1,11 +1,10 @@
-const status = require('http-status');
+const { status } = require('http-status');
 const { check, validationResult } = require('express-validator');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
 const User = require('../models/User.js').User
 const { jwtSecret } = require('../config');
-const { handle } = require('../middleware/middleware');
 
 const fieldMessages = {
     username: "Псевдонимът трябва да е поне 5 символа",
@@ -15,7 +14,7 @@ const fieldMessages = {
 
 const sendValidationErrors = (res, errors) => {
     const list = errors.array();
-    return res.status(status.UNPROCESSABLE_ENTITY).json({ errors: list, message: fieldMessages[list[0].param] || "Невалидни данни" })
+    return res.status(status.UNPROCESSABLE_ENTITY).json({ errors: list, message: fieldMessages[list[0].path] || "Невалидни данни" })
 };
 
 const sendEmailTaken = (res) => {
@@ -25,7 +24,7 @@ const sendEmailTaken = (res) => {
 
 module.exports = function (app) {
     app.post('/api/register', [check('username').isString().isLength({ min: 5 }), check('password').isString().isLength({ min: 6 }),
-    check('email').isString().isEmail()], handle(async function (req, res) {
+    check('email').isString().isEmail()], async function (req, res) {
 
         const errors = validationResult(req)
         if (!errors.isEmpty()) {
@@ -54,9 +53,9 @@ module.exports = function (app) {
             }
             throw err;
         }
-    }))
+    })
 
-    app.post('/api/login', [check('email').isString(), check('password').isString().isLength({ min: 6 })], handle(async function (req, res) {
+    app.post('/api/login', [check('email').isString(), check('password').isString().isLength({ min: 6 })], async function (req, res) {
         const errors = validationResult(req)
         if (!errors.isEmpty()) {
             return sendValidationErrors(res, errors);
@@ -69,5 +68,5 @@ module.exports = function (app) {
 
         const token = jwt.sign({ user: { _id: String(user._id) } }, jwtSecret);
         return res.status(status.OK).json({ token, user })
-    }))
+    })
 }

@@ -2,8 +2,7 @@ const config = require('./config');
 const express = require('express');
 const app = express();
 const server = require('http').createServer(app)
-const status = require('http-status');
-const bodyParser = require('body-parser');
+const { status } = require('http-status');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const multer = require('multer');
@@ -19,16 +18,12 @@ require('./sockets').setup(io);
 app.set('io', io);
 
 mongoose.connect(config.mongoUri, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-  useCreateIndex: true,
-  useFindAndModify: false,
   serverSelectionTimeoutMS: 5000
 }).catch(err => console.log(err, '  greshka'));
 
 app.use(cors());
-app.use(bodyParser.json());
-app.use(bodyParser.urlencoded({ extended: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 require('./routes/test.js')(app)
 require('./routes/auth.js')(app)
 app.use('/', express.static(path.join(__dirname, 'public')))
@@ -48,7 +43,7 @@ app.use(function (err, req, res, next) {
   if (err instanceof multer.MulterError || err.code === 'INVALID_FILE_TYPE') {
     return res.status(status.UNPROCESSABLE_ENTITY).json({ message: "Позволени са само jpg, png и gif снимки" });
   }
-  // Errors from body-parser, such as malformed JSON
+  // Errors from the body parsers, such as malformed JSON
   if (err.expose && err.status < 500) {
     return res.status(err.status).json({ message: "Невалидна заявка" });
   }

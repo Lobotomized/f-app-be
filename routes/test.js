@@ -1,7 +1,7 @@
-const status = require('http-status');
+const { status } = require('http-status');
 
 const Story = require('../models/Story').Story;
-const { validateUser, isId, handle } = require('../middleware/middleware');
+const { validateUser, isId } = require('../middleware/middleware');
 const { channelsFor, findRoomFor, roleIn } = require('../sockets');
 const config = require('../config');
 const Room = require('../models/Room').Room
@@ -9,15 +9,22 @@ const Message = require('../models/Message').Message
 const Photo = require('../models/Photo').Photo
 const User = require('../models/User').User
 
-const aws = require('aws-sdk');
+const { S3Client } = require('@aws-sdk/client-s3');
 
 const multer = require('multer');
 const multerS3 = require('multer-s3');
 
-const s3 = new aws.S3({
+const s3 = new S3Client({
     endpoint: config.spacesEndpoint,
-    accessKeyId: config.spacesKey,
-    secretAccessKey: config.spacesSecret,
+    // Spaces takes the location from the endpoint, but the SDK needs a value
+    region: 'us-east-1',
+    credentials: {
+        accessKeyId: config.spacesKey,
+        secretAccessKey: config.spacesSecret
+    },
+    // The SDK's newer default checksums are not supported by every S3-compatible service
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED'
 });
 
 // supported image file mimetypes
@@ -65,7 +72,7 @@ module.exports = function (app) {
         return res.status(status.OK).json({ bla: 'blabla' })
     });
 
-    app.post('/api/write', validateUser, handle(async function (req, res) {
+    app.post('/api/write', validateUser, async function (req, res) {
         const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
         if (content.length > MAX_STORY_LENGTH) {
             return res.status(status.UNPROCESSABLE_ENTITY).json({ message: "Твърде много символи" })
@@ -79,15 +86,15 @@ module.exports = function (app) {
         }
         const story = await Story.create({ content, user: req.user._id });
         return res.status(status.OK).json(story)
-    }));
+    });
 
-    app.get('/api/fantasies', validateUser, handle(async function (req, res) {
+    app.get('/api/fantasies', validateUser, async function (req, res) {
         const stories = await Story.find({ user: { $ne: req.user._id }, hideFromUser: { $nin: [req.user._id] } }, { content: 1 })
             .sort({ postedOn: -1, _id: -1 }).limit(5).skip(toSkip(req.query.skip))
         return res.status(status.OK).json(stories)
-    }));
+    });
 
-    app.get('/api/newMessagesCount', validateUser, handle(async function (req, res) {
+    app.get('/api/newMessagesCount', validateUser, async function (req, res) {
         const count = await Room.countDocuments({
             $or: [
                 { author: req.user._id, seenByAuthor: false, leftByAuthor: false },
@@ -95,9 +102,9 @@ module.exports = function (app) {
             ]
         });
         return res.status(status.OK).json({ count });
-    }));
+    });
 
-    app.get('/api/loadRooms', validateUser, handle(async function (req, res) {
+    app.get('/api/loadRooms', validateUser, async function (req, res) {
         const rooms = await Room.find(roomsOf(req.user._id))
             .populate({ path: 'responder', select: 'avatar', populate: { path: 'avatar' } })
             .populate({ path: 'author', select: 'avatar', populate: { path: 'avatar' } })
@@ -121,14 +128,14 @@ module.exports = function (app) {
                 responder: avatarOf(room.responder, room.profileShareByResponder)
             };
         }))
-    }));
+    });
 
-    app.get('/api/getMe', validateUser, handle(async function (req, res) {
+    app.get('/api/getMe', validateUser, async function (req, res) {
         const me = await User.find({ _id: req.user._id })
         return res.status(status.OK).json({ me: me })
-    }));
+    });
 
-    app.post('/api/leaveRoom', validateUser, handle(async function (req, res) {
+    app.post('/api/leaveRoom', validateUser, async function (req, res) {
         const room = await findRoomFor(req.body.roomId, req.user._id);
         if (!room) {
             return roomNotFound(res);
@@ -142,9 +149,9 @@ module.exports = function (app) {
             await Room.updateOne({ _id: room._id }, { leftByResponder: true });
         }
         return res.status(status.OK).json({ message: "Успешно" })
-    }));
+    });
 
-    app.get('/api/roomSecretInfo/:roomId', validateUser, handle(async function (req, res) {
+    app.get('/api/roomSecretInfo/:roomId', validateUser, async function (req, res) {
         const room = await findRoomFor(req.params.roomId, req.user._id);
         if (!room) {
             return roomNotFound(res);
@@ -155,19 +162,19 @@ module.exports = function (app) {
         }
         const otherGuyData = await User.findOne({ _id: isAuthor ? room.responder : room.author }, { username: 1, avatar: 1 });
         return res.status(status.OK).json(otherGuyData);
-    }));
+    });
 
-    app.get('/api/loadRoom', validateUser, handle(async function (req, res) {
+    app.get('/api/loadRoom', validateUser, async function (req, res) {
         const room = await Room.findOne(roomsOf(req.user._id), { name: 1, seenByAuthor: 1, seenByResponder: 1, profileShareByAuthor: 1, profileShareByResponder: 1 }).sort({ postedOn: -1 })
         return res.status(status.OK).json(room)
-    }));
+    });
 
-    app.get('/api/loadRoomByPostAndUser/:postId', validateUser, handle(async function (req, res) {
+    app.get('/api/loadRoomByPostAndUser/:postId', validateUser, async function (req, res) {
         const room = await Room.findOne({ $or: [{ author: req.user._id }, { responder: req.user._id }], fromPost: req.params.postId }, { name: 1, seenByAuthor: 1, seenByResponder: 1 }).sort({ postedOn: -1 })
         return res.status(status.OK).json(room)
-    }));
+    });
 
-    app.post('/api/setProfileShareToTrue', validateUser, handle(async function (req, res) {
+    app.post('/api/setProfileShareToTrue', validateUser, async function (req, res) {
         const room = await findRoomFor(req.body.roomId, req.user._id);
         if (!room) {
             return roomNotFound(res);
@@ -182,9 +189,9 @@ module.exports = function (app) {
         // Lets both people see the change without reloading
         req.app.get('io').to(channelsFor(room)).emit('roomUpdated', { roomId: String(room._id) });
         return res.status(status.OK).json({ room: room })
-    }));
+    });
 
-    app.get('/api/loadMessages/:roomId', validateUser, handle(async function (req, res) {
+    app.get('/api/loadMessages/:roomId', validateUser, async function (req, res) {
         const room = await findRoomFor(req.params.roomId, req.user._id);
         if (!room) {
             return roomNotFound(res);
@@ -194,9 +201,9 @@ module.exports = function (app) {
         await Room.updateOne({ _id: room._id }, roleIn(room, req.user._id) === 'author' ? { seenByAuthor: true } : { seenByResponder: true });
         const messages = await Message.find({ room: room._id }).sort({ postedOn: -1 }).limit(limit)
         return res.status(status.OK).json(messages)
-    }));
+    });
 
-    app.post('/api/upload', validateUser, upload.single('upload'), handle(async function (req, res) {
+    app.post('/api/upload', validateUser, upload.single('upload'), async function (req, res) {
         if (!req.file) {
             return res.status(status.UNPROCESSABLE_ENTITY).json({ message: "Няма избрана снимка" })
         }
@@ -205,32 +212,32 @@ module.exports = function (app) {
             imageUrl: req.file.location
         })
         return res.status(status.OK).json({ photo: photo })
-    }));
+    });
 
-    app.get('/api/photosForUser', validateUser, handle(async function (req, res) {
+    app.get('/api/photosForUser', validateUser, async function (req, res) {
         const photos = await Photo.find({ author: req.user._id }).sort({ postedOn: -1, _id: -1 }).limit(20).skip(toSkip(req.query.skip));
         return res.status(status.OK).json({ photos: photos });
-    }));
+    });
 
-    app.post('/api/setAvatar', validateUser, handle(async function (req, res) {
+    app.post('/api/setAvatar', validateUser, async function (req, res) {
         const photo = isId(req.body.photoId) && await Photo.findOne({ _id: req.body.photoId, author: req.user._id });
         if (!photo) {
             return res.status(status.FORBIDDEN).json({ message: "Нямате достъп до такава снимка" });
         }
         await User.updateOne({ _id: req.user._id }, { avatar: photo._id });
         return res.status(status.OK).json({ avatar: photo })
-    }));
+    });
 
-    app.delete('/api/photo/:photoId', validateUser, handle(async function (req, res) {
+    app.delete('/api/photo/:photoId', validateUser, async function (req, res) {
         if (!isId(req.params.photoId)) {
             return res.status(status.NOT_FOUND).json({ message: "Няма такава снимка" });
         }
         await Photo.deleteOne({ _id: req.params.photoId, author: req.user._id });
         await User.updateOne({ _id: req.user._id, avatar: req.params.photoId }, { $unset: { avatar: 1 } });
         return res.status(status.OK).json({ message: "Снимката е изтрита успешно" })
-    }));
+    });
 
-    app.post('/api/createRoomFromPostId', validateUser, handle(async function (req, res) {
+    app.post('/api/createRoomFromPostId', validateUser, async function (req, res) {
         const story = isId(req.body.postId) && await Story.findOne({ _id: req.body.postId });
         if (!story) {
             return res.status(status.NOT_FOUND).json({ message: "Няма такава фантазия" });
@@ -253,7 +260,7 @@ module.exports = function (app) {
                     name: story.content.split(' ').slice(0, 3).join(' ')
                 }
             },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after' }
         );
         await User.updateOne({ _id: room.author }, { $addToSet: { authorRooms: room._id } });
         if (!room.leftByResponder) {
@@ -261,6 +268,6 @@ module.exports = function (app) {
         }
         await Story.updateOne({ _id: story._id }, { $addToSet: { hideFromUser: req.user._id } });
         return res.status(status.OK).json(room);
-    }));
+    });
 
 }

@@ -1,6 +1,5 @@
 const jwt = require('jsonwebtoken');
-const mongoose = require('mongoose');
-const status = require('http-status');
+const { status } = require('http-status');
 const { jwtSecret } = require('../config');
 
 // Returns the id of the user the token belongs to. Throws if the token is not valid.
@@ -30,7 +29,4 @@ const validateUser = (req, res, next) => {
 // Only accepts the 24 character form, so query objects such as {"$ne": null} are refused
 const isId = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/i.test(value);
 
-// Express 4 does not catch errors from async handlers, and an uncaught one stops the server
-const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-
-module.exports = { validateUser, userIdFromToken, isId, handle };
+module.exports = { validateUser, userIdFromToken, isId };
